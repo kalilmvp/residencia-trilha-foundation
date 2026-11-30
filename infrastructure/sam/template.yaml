@@ -18,6 +18,8 @@ Parameters:
 Globals:
   Function:
     Architectures: [arm64]
+    # Teto de permissoes: a role de execucao do CloudFormation so cria roles com este boundary.
+    PermissionsBoundary: !Sub "arn:aws:iam::${AWS::AccountId}:policy/residencia-sam-lambda-boundary"
     MemorySize: 256
     Timeout: 15
     Environment:
@@ -116,6 +118,7 @@ Resources:
           - Effect: Allow
             Principal: { Service: lambda.amazonaws.com }
             Action: sts:AssumeRole
+      PermissionsBoundary: !Sub "arn:aws:iam::${AWS::AccountId}:policy/residencia-sam-lambda-boundary"
       ManagedPolicyArns:
         - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
       Policies:

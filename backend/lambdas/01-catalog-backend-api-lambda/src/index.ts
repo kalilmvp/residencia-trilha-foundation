@@ -164,6 +164,8 @@ export const handler = async (
         createdAt: new Date().toISOString(),
       };
 
+      console.log("product", product);
+
       return json(201, { product: await withImageUrls(await repository.create(product)), imageUploads });
     }
 
