@@ -1,0 +1,32 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "OwnLogsOnly",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": [
+        "arn:aws:logs:REGION:ACCOUNT_ID:log-group:/aws/lambda/residencia-fdn-sam-*",
+        "arn:aws:logs:REGION:ACCOUNT_ID:log-group:/aws/lambda/residencia-fdn-sam-*:*"
+      ]
+    },
+    {
+      "Sid": "MarketplaceTable",
+      "Effect": "Allow",
+      "Action": ["dynamodb:Scan", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"],
+      "Resource": "arn:aws:dynamodb:REGION:ACCOUNT_ID:table/residencia-foundation-marketplace"
+    },
+    {
+      "Sid": "ProductImages",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::residencia-foundation-product-images-ACCOUNT_ID/*"
+    },
+    {
+      "Sid": "StackQueues",
+      "Effect": "Allow",
+      "Action": ["sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"],
+      "Resource": "arn:aws:sqs:REGION:ACCOUNT_ID:residencia-fdn-sam-*"
+    }
+  ]
+}

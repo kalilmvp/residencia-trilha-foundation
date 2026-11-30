@@ -1,0 +1,153 @@
+# Desafio 3 (Sprint 4): deploy das Lambdas pela stack SAM isolada (residencia-fdn-sam).
+# Alternativa ao backend.yml (AWS CLI); não toca as Lambdas do ambiente principal.
+name: Backend (SAM)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-sam-deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: backend/lambdas/*/package-lock.json
+
+      - name: Configurar .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Gerar pacotes das Lambdas
+        run: bash backend/package.sh
+
+      - name: Validar código
+        run: |
+          npm --prefix backend/lambdas/01-catalog-backend-api-lambda run check
+          npm --prefix backend/lambdas/03-order-processor-lambda run check
+
+      - name: Executar testes com PostgreSQL local
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16
+          POSTGRES_BIN=/usr/lib/postgresql/16/bin bash backend/test-rds-local.sh
+
+      - name: Registrar versão e hashes dos pacotes
+        run: node backend/prepare-release.mjs release
+
+      - name: Salvar artefato do backend
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-sam
+          path: release/
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy (sam deploy)
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    environment: prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Baixar o repositório (template e samconfig)
+        uses: actions/checkout@v4
+
+      - name: Baixar artefato do backend
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-sam
+          path: release
+
+      - name: Conferir versão e hashes do artefato
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(jq -r '.sha' release/manifest.json)" = "$GITHUB_SHA"
+          for package in catalog.zip orders.zip processor.zip; do
+            expected=$(jq -r --arg file "$package" '.files[$file]' release/manifest.json)
+            actual=$(openssl dgst -sha256 -binary "release/$package" | openssl base64 -A)
+            test "$actual" = "$expected"
+          done
+
+      # O template aponta CodeUri para os ZIPs dentro de backend/lambdas: publica os bytes testados, sem rebuild.
+      - name: Posicionar ZIPs onde o template espera
+        run: |
+          cp release/catalog.zip   backend/lambdas/01-catalog-backend-api-lambda/catalog-backend-api-lambda.zip
+          cp release/orders.zip    backend/lambdas/02-order-backend-api-lambda/order-backend-api-lambda.zip
+          cp release/processor.zip backend/lambdas/03-order-processor-lambda/order-processor-lambda.zip
+
+      - name: Autenticar na AWS usando OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.SAM_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: backend-sam-${{ github.run_id }}
+
+      - name: Evidência - versão antes
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in catalog-api order-api order-processor; do
+            function_name="residencia-fdn-sam-$f"
+            # Na primeira criação da stack a função ainda não existe.
+            hash=$(aws lambda get-function-configuration --function-name "$function_name" --query CodeSha256 --output text 2>/dev/null || echo "-")
+            echo "$function_name $hash" | tee -a before.txt
+          done
+
+      - name: Instalar AWS SAM CLI
+        uses: aws-actions/setup-sam@v2
+        with:
+          use-installer: true
+
+      # O GitHub só cria/executa change sets; quem cria os recursos é o CloudFormation, com a role de execução.
+      - name: Deploy da stack SAM
+        working-directory: infrastructure/sam
+        run: |
+          sam deploy \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset \
+            --role-arn "${{ vars.SAM_CFN_EXEC_ROLE_ARN }}"
+
+      - name: Evidência - versão depois
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "## Deploy SAM \`residencia-fdn-sam\` - commit \`$GITHUB_SHA\`"
+            echo "| Função | CodeSha256 antes | CodeSha256 depois | Manifesto | Resultado |"
+            echo "|---|---|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          failed=0
+          for entry in catalog-api:catalog.zip order-api:orders.zip order-processor:processor.zip; do
+            function_name="residencia-fdn-sam-${entry%:*}"
+            package="${entry##*:}"
+            expected=$(jq -r --arg file "$package" '.files[$file]' release/manifest.json)
+            before=$(awk -v f="$function_name" '$1 == f {print $2}' before.txt)
+            after=$(aws lambda get-function-configuration --function-name "$function_name" --query CodeSha256 --output text)
+            if [[ "$after" == "$expected" ]]; then status="✅ validado"; else status="❌ diferente"; failed=1; fi
+            echo "| $function_name | \`$before\` | \`$after\` | \`$expected\` | $status |" >> "$GITHUB_STEP_SUMMARY"
+            echo "$status: $function_name $after"
+          done
+          # Falha depois de escrever a tabela inteira, para a evidência mostrar todas as funções.
+          [[ "$failed" == 0 ]] || { echo "::error::Alguma função não está com o pacote do manifesto"; exit 1; }
