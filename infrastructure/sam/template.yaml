@@ -1,0 +1,146 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Desafio 3 (Sprint 4) - ambiente isolado das tres Lambdas gerenciado por SAM.
+  Usa a tabela DynamoDB e o bucket de imagens existentes (apenas referenciados) e uma fila propria;
+  nao toca VPC, RDS nem as Lambdas do ambiente principal.
+
+Parameters:
+  MarketplaceTableName:
+    Type: String
+    Default: residencia-foundation-marketplace
+    Description: Tabela DynamoDB existente; a stack nao a cria nem gerencia.
+  ProductImagesBucketName:
+    Type: String
+    Default: residencia-foundation-product-images-043309356024
+    Description: Bucket de imagens existente; a stack nao o cria nem gerencia.
+
+Globals:
+  Function:
+    Architectures: [arm64]
+    # Teto de permissoes: a role de execucao do CloudFormation so cria roles com este boundary.
+    PermissionsBoundary: !Sub "arn:aws:iam::${AWS::AccountId}:policy/residencia-sam-lambda-boundary"
+    MemorySize: 256
+    Timeout: 15
+    Environment:
+      Variables:
+        DATA_SOURCE: dynamodb
+        MARKETPLACE_TABLE_NAME: !Ref MarketplaceTableName
+
+Resources:
+  OrderDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${AWS::StackName}-order-events-dlq"
+      MessageRetentionPeriod: 1209600
+
+  OrderQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${AWS::StackName}-order-events"
+      VisibilityTimeout: 90
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt OrderDeadLetterQueue.Arn
+        maxReceiveCount: 3
+
+  CatalogFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-catalog-api"
+      Runtime: nodejs24.x
+      Handler: index.handler
+      CodeUri: ../../backend/lambdas/01-catalog-backend-api-lambda/catalog-backend-api-lambda.zip
+      Environment:
+        Variables:
+          PRODUCT_IMAGES_BUCKET: !Ref ProductImagesBucketName
+          UPLOAD_URL_TTL_SECONDS: "900"
+          DOWNLOAD_URL_TTL_SECONDS: "3600"
+      # Menor privilegio: dynamodb-products-repository.ts + URLs pre-assinadas/remocao de imagens em index.ts.
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:Scan, dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem]
+              Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${MarketplaceTableName}"
+            - Effect: Allow
+              Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+              Resource: !Sub "arn:aws:s3:::${ProductImagesBucketName}/*"
+
+  OrderApiFunction:
+    Type: AWS::Serverless::Function
+    # ponytail: dotnet8 esta deprecado; criacao bloqueada em 2027-02-01. Migrar o projeto
+    # inteiro (csproj, package.sh, CI, deploy.mjs) para dotnet10 e remover esta supressao.
+    Metadata:
+      cfn-lint:
+        config:
+          ignore_checks: [W2531]
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-order-api"
+      Runtime: dotnet8
+      Handler: Residencia.Foundation.Orders::Residencia.Foundation.Orders.Function::FunctionHandler
+      CodeUri: ../../backend/lambdas/02-order-backend-api-lambda/order-backend-api-lambda.zip
+      Environment:
+        Variables:
+          ORDER_QUEUE_URL: !Ref OrderQueue
+      # Menor privilegio: DynamoCommerceRepository.cs + SendMessage em Function.cs.
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Scan]
+              Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${MarketplaceTableName}"
+            - Effect: Allow
+              Action: sqs:SendMessage
+              Resource: !GetAtt OrderQueue.Arn
+
+  OrderProcessorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-order-processor"
+      Runtime: nodejs24.x
+      Handler: index.handler
+      CodeUri: ../../backend/lambdas/03-order-processor-lambda/order-processor-lambda.zip
+      # Role explicito: com Policies o SAM anexaria AWSLambdaSQSQueueExecutionRole (Resource "*").
+      Role: !GetAtt OrderProcessorRole.Arn
+      Events:
+        OrderEvents:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt OrderQueue.Arn
+            BatchSize: 10
+            FunctionResponseTypes: [ReportBatchItemFailures]
+
+  # Espelha order-processor-lambda-role do ambiente principal, sem ConditionCheckItem (nao usado).
+  OrderProcessorRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      PermissionsBoundary: !Sub "arn:aws:iam::${AWS::AccountId}:policy/residencia-sam-lambda-boundary"
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: order-processor
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Get + TransactWrite (Update do estoque, Put/Update do pedido).
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+                Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${MarketplaceTableName}"
+              # Minimo exigido pelo event source mapping do SQS.
+              - Effect: Allow
+                Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:GetQueueAttributes]
+                Resource: !GetAtt OrderQueue.Arn
+
+Outputs:
+  CatalogFunctionName:
+    Value: !Ref CatalogFunction
+  OrderApiFunctionName:
+    Value: !Ref OrderApiFunction
+  OrderProcessorFunctionName:
+    Value: !Ref OrderProcessorFunction
+  OrderQueueUrl:
+    Value: !Ref OrderQueue

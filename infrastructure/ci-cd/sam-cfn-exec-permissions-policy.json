@@ -1,0 +1,107 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "StackFunctions",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:CreateFunction",
+        "lambda:GetFunction",
+        "lambda:GetFunctionCodeSigningConfig",
+        "lambda:GetFunctionRecursionConfig",
+        "lambda:GetRuntimeManagementConfig",
+        "lambda:UpdateFunctionCode",
+        "lambda:UpdateFunctionConfiguration",
+        "lambda:TagResource",
+        "lambda:DeleteFunction"
+      ],
+      "Resource": "arn:aws:lambda:REGION:ACCOUNT_ID:function:residencia-fdn-sam-*"
+    },
+    {
+      "Sid": "SqsTriggerOnlyForStackFunctions",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:CreateEventSourceMapping",
+        "lambda:UpdateEventSourceMapping",
+        "lambda:DeleteEventSourceMapping"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "ArnLike": { "lambda:FunctionArn": "arn:aws:lambda:REGION:ACCOUNT_ID:function:residencia-fdn-sam-*" }
+      }
+    },
+    {
+      "Sid": "ReadAndTagSqsTrigger",
+      "Effect": "Allow",
+      "Action": ["lambda:GetEventSourceMapping", "lambda:TagResource"],
+      "Resource": "arn:aws:lambda:REGION:ACCOUNT_ID:event-source-mapping:*"
+    },
+    {
+      "Sid": "StackQueues",
+      "Effect": "Allow",
+      "Action": [
+        "sqs:CreateQueue",
+        "sqs:GetQueueAttributes",
+        "sqs:SetQueueAttributes",
+        "sqs:GetQueueUrl",
+        "sqs:ListQueueTags",
+        "sqs:DeleteQueue"
+      ],
+      "Resource": "arn:aws:sqs:REGION:ACCOUNT_ID:residencia-fdn-sam-*"
+    },
+    {
+      "Sid": "ReadAndTagStackRoles",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetRole",
+        "iam:GetRolePolicy",
+        "iam:ListRolePolicies",
+        "iam:ListAttachedRolePolicies",
+        "iam:TagRole",
+        "iam:DeleteRole"
+      ],
+      "Resource": "arn:aws:iam::ACCOUNT_ID:role/residencia-fdn-sam-*"
+    },
+    {
+      "Sid": "WriteStackRolesOnlyWithBoundary",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateRole",
+        "iam:PutRolePolicy",
+        "iam:DeleteRolePolicy",
+        "iam:PutRolePermissionsBoundary"
+      ],
+      "Resource": "arn:aws:iam::ACCOUNT_ID:role/residencia-fdn-sam-*",
+      "Condition": {
+        "ArnEquals": { "iam:PermissionsBoundary": "arn:aws:iam::ACCOUNT_ID:policy/residencia-sam-lambda-boundary" }
+      }
+    },
+    {
+      "Sid": "OnlyBasicLogsManagedPolicyWithBoundary",
+      "Effect": "Allow",
+      "Action": ["iam:AttachRolePolicy", "iam:DetachRolePolicy"],
+      "Resource": "arn:aws:iam::ACCOUNT_ID:role/residencia-fdn-sam-*",
+      "Condition": {
+        "ArnEquals": {
+          "iam:PolicyARN": "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole",
+          "iam:PermissionsBoundary": "arn:aws:iam::ACCOUNT_ID:policy/residencia-sam-lambda-boundary"
+        }
+      }
+    },
+    {
+      "Sid": "PassFunctionRolesToLambdaOnly",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::ACCOUNT_ID:role/residencia-fdn-sam-*",
+      "Condition": {
+        "StringEquals": { "iam:PassedToService": "lambda.amazonaws.com" }
+      }
+    },
+    {
+      "Sid": "ReadUploadedZips",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::SAM_BUCKET/residencia-fdn-sam/*"
+    }
+  ]
+}

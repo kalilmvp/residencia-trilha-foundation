@@ -1,0 +1,10 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "residencia-fdn-sam"
+region = "us-east-1"
+capabilities = "CAPABILITY_IAM"
+# Bucket fixo + prefixo: as policies do pipeline liberam apenas SAM_BUCKET/residencia-fdn-sam/*.
+s3_bucket = "aws-sam-cli-managed-default-samclisourcebucket-39hoipt1eepo"
+s3_prefix = "residencia-fdn-sam"
+confirm_changeset = true
