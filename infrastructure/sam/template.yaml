@@ -2,7 +2,18 @@ AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
   Desafio 3 (Sprint 4) - ambiente isolado das tres Lambdas gerenciado por SAM.
-  Usa DynamoDB e uma fila propria; nao toca VPC, RDS nem as Lambdas do ambiente principal.
+  Usa a tabela DynamoDB e o bucket de imagens existentes (apenas referenciados) e uma fila propria;
+  nao toca VPC, RDS nem as Lambdas do ambiente principal.
+
+Parameters:
+  MarketplaceTableName:
+    Type: String
+    Default: residencia-foundation-marketplace
+    Description: Tabela DynamoDB existente; a stack nao a cria nem gerencia.
+  ProductImagesBucketName:
+    Type: String
+    Default: residencia-foundation-product-images-043309356024
+    Description: Bucket de imagens existente; a stack nao o cria nem gerencia.
 
 Globals:
   Function:
@@ -12,21 +23,9 @@ Globals:
     Environment:
       Variables:
         DATA_SOURCE: dynamodb
-        MARKETPLACE_TABLE_NAME: !Ref MarketplaceTable
+        MARKETPLACE_TABLE_NAME: !Ref MarketplaceTableName
 
 Resources:
-  MarketplaceTable:
-    Type: AWS::DynamoDB::Table
-    Properties:
-      TableName: !Sub "${AWS::StackName}-marketplace"
-      BillingMode: PAY_PER_REQUEST
-      AttributeDefinitions:
-        - AttributeName: pk
-          AttributeType: S
-      KeySchema:
-        - AttributeName: pk
-          KeyType: HASH
-
   OrderDeadLetterQueue:
     Type: AWS::SQS::Queue
     Properties:
@@ -49,12 +48,20 @@ Resources:
       Runtime: nodejs24.x
       Handler: index.handler
       CodeUri: ../../backend/lambdas/01-catalog-backend-api-lambda/catalog-backend-api-lambda.zip
-      # Menor privilegio: apenas as chamadas do dynamodb-products-repository.ts.
+      Environment:
+        Variables:
+          PRODUCT_IMAGES_BUCKET: !Ref ProductImagesBucketName
+          UPLOAD_URL_TTL_SECONDS: "900"
+          DOWNLOAD_URL_TTL_SECONDS: "3600"
+      # Menor privilegio: dynamodb-products-repository.ts + URLs pre-assinadas/remocao de imagens em index.ts.
       Policies:
         - Statement:
             - Effect: Allow
               Action: [dynamodb:Scan, dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem]
-              Resource: !GetAtt MarketplaceTable.Arn
+              Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${MarketplaceTableName}"
+            - Effect: Allow
+              Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+              Resource: !Sub "arn:aws:s3:::${ProductImagesBucketName}/*"
 
   OrderApiFunction:
     Type: AWS::Serverless::Function
@@ -77,7 +84,7 @@ Resources:
         - Statement:
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Scan]
-              Resource: !GetAtt MarketplaceTable.Arn
+              Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${MarketplaceTableName}"
             - Effect: Allow
               Action: sqs:SendMessage
               Resource: !GetAtt OrderQueue.Arn
@@ -119,7 +126,7 @@ Resources:
               # Get + TransactWrite (Update do estoque, Put/Update do pedido).
               - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
-                Resource: !GetAtt MarketplaceTable.Arn
+                Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${MarketplaceTableName}"
               # Minimo exigido pelo event source mapping do SQS.
               - Effect: Allow
                 Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:GetQueueAttributes]
@@ -132,7 +139,5 @@ Outputs:
     Value: !Ref OrderApiFunction
   OrderProcessorFunctionName:
     Value: !Ref OrderProcessorFunction
-  MarketplaceTableName:
-    Value: !Ref MarketplaceTable
   OrderQueueUrl:
     Value: !Ref OrderQueue
