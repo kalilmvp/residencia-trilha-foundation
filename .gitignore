@@ -11,4 +11,11 @@ obj/
 .env.production.local
 .DS_Store
 *.log
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+*.tfbackend
 .cursor/rules/aws-senior.mdc
