@@ -2,6 +2,12 @@
   "Version": "2012-10-17",
   "Statement": [
     {
+      "Sid": "ExpandSamTransform",
+      "Effect": "Allow",
+      "Action": "cloudformation:CreateChangeSet",
+      "Resource": "arn:aws:cloudformation:REGION:aws:transform/Serverless-2016-10-31"
+    },
+    {
       "Sid": "StackFunctions",
       "Effect": "Allow",
       "Action": [
@@ -27,13 +33,18 @@
       ],
       "Resource": "*",
       "Condition": {
-        "ArnLike": { "lambda:FunctionArn": "arn:aws:lambda:REGION:ACCOUNT_ID:function:residencia-fdn-sam-*" }
+        "ArnLike": {
+          "lambda:FunctionArn": "arn:aws:lambda:REGION:ACCOUNT_ID:function:residencia-fdn-sam-*"
+        }
       }
     },
     {
       "Sid": "ReadAndTagSqsTrigger",
       "Effect": "Allow",
-      "Action": ["lambda:GetEventSourceMapping", "lambda:TagResource"],
+      "Action": [
+        "lambda:GetEventSourceMapping",
+        "lambda:TagResource"
+      ],
       "Resource": "arn:aws:lambda:REGION:ACCOUNT_ID:event-source-mapping:*"
     },
     {
@@ -73,13 +84,18 @@
       ],
       "Resource": "arn:aws:iam::ACCOUNT_ID:role/residencia-fdn-sam-*",
       "Condition": {
-        "ArnEquals": { "iam:PermissionsBoundary": "arn:aws:iam::ACCOUNT_ID:policy/residencia-sam-lambda-boundary" }
+        "ArnEquals": {
+          "iam:PermissionsBoundary": "arn:aws:iam::ACCOUNT_ID:policy/residencia-sam-lambda-boundary"
+        }
       }
     },
     {
       "Sid": "OnlyBasicLogsManagedPolicyWithBoundary",
       "Effect": "Allow",
-      "Action": ["iam:AttachRolePolicy", "iam:DetachRolePolicy"],
+      "Action": [
+        "iam:AttachRolePolicy",
+        "iam:DetachRolePolicy"
+      ],
       "Resource": "arn:aws:iam::ACCOUNT_ID:role/residencia-fdn-sam-*",
       "Condition": {
         "ArnEquals": {
@@ -94,7 +110,9 @@
       "Action": "iam:PassRole",
       "Resource": "arn:aws:iam::ACCOUNT_ID:role/residencia-fdn-sam-*",
       "Condition": {
-        "StringEquals": { "iam:PassedToService": "lambda.amazonaws.com" }
+        "StringEquals": {
+          "iam:PassedToService": "lambda.amazonaws.com"
+        }
       }
     },
     {

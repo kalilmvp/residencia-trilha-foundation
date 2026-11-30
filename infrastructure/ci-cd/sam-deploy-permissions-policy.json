@@ -15,15 +15,12 @@
       "Resource": "arn:aws:cloudformation:REGION:ACCOUNT_ID:stack/residencia-fdn-sam/*"
     },
     {
-      "Sid": "UseSamTransform",
-      "Effect": "Allow",
-      "Action": "cloudformation:CreateChangeSet",
-      "Resource": "arn:aws:cloudformation:REGION:aws:transform/Serverless-2016-10-31"
-    },
-    {
       "Sid": "UploadZipsAndTemplate",
       "Effect": "Allow",
-      "Action": ["s3:PutObject", "s3:GetObject"],
+      "Action": [
+        "s3:PutObject",
+        "s3:GetObject"
+      ],
       "Resource": "arn:aws:s3:::SAM_BUCKET/residencia-fdn-sam/*"
     },
     {
@@ -32,7 +29,9 @@
       "Action": "s3:ListBucket",
       "Resource": "arn:aws:s3:::SAM_BUCKET",
       "Condition": {
-        "StringLike": { "s3:prefix": "residencia-fdn-sam/*" }
+        "StringLike": {
+          "s3:prefix": "residencia-fdn-sam/*"
+        }
       }
     },
     {
@@ -41,7 +40,9 @@
       "Action": "iam:PassRole",
       "Resource": "arn:aws:iam::ACCOUNT_ID:role/residencia-sam-cfn-exec",
       "Condition": {
-        "StringEquals": { "iam:PassedToService": "cloudformation.amazonaws.com" }
+        "StringEquals": {
+          "iam:PassedToService": "cloudformation.amazonaws.com"
+        }
       }
     },
     {

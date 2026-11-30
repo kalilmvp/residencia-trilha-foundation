@@ -165,6 +165,7 @@ export const handler = async (
       };
 
       console.log("product", product);
+      console.log("product testing sam new deploy", product);
 
       return json(201, { product: await withImageUrls(await repository.create(product)), imageUploads });
     }

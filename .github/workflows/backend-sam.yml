@@ -104,6 +104,17 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           role-session-name: backend-sam-${{ github.run_id }}
 
+      - name: Evidência - versão antes
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in catalog-api order-api order-processor; do
+            function_name="residencia-fdn-sam-$f"
+            # Na primeira criação da stack a função ainda não existe.
+            hash=$(aws lambda get-function-configuration --function-name "$function_name" --query CodeSha256 --output text 2>/dev/null || echo "-")
+            echo "$function_name $hash" | tee -a before.txt
+          done
+
       - name: Instalar AWS SAM CLI
         uses: aws-actions/setup-sam@v2
         with:
@@ -118,15 +129,25 @@ jobs:
             --no-fail-on-empty-changeset \
             --role-arn "${{ vars.SAM_CFN_EXEC_ROLE_ARN }}"
 
-      - name: Conferir hashes publicados
+      - name: Evidência - versão depois
         shell: bash
         run: |
           set -euo pipefail
+          {
+            echo "## Deploy SAM \`residencia-fdn-sam\` - commit \`$GITHUB_SHA\`"
+            echo "| Função | CodeSha256 antes | CodeSha256 depois | Manifesto | Resultado |"
+            echo "|---|---|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          failed=0
           for entry in catalog-api:catalog.zip order-api:orders.zip order-processor:processor.zip; do
             function_name="residencia-fdn-sam-${entry%:*}"
             package="${entry##*:}"
             expected=$(jq -r --arg file "$package" '.files[$file]' release/manifest.json)
-            actual=$(aws lambda get-function-configuration --function-name "$function_name" --query CodeSha256 --output text)
-            test "$actual" = "$expected"
-            echo "Hash validado: $function_name"
+            before=$(awk -v f="$function_name" '$1 == f {print $2}' before.txt)
+            after=$(aws lambda get-function-configuration --function-name "$function_name" --query CodeSha256 --output text)
+            if [[ "$after" == "$expected" ]]; then status="✅ validado"; else status="❌ diferente"; failed=1; fi
+            echo "| $function_name | \`$before\` | \`$after\` | \`$expected\` | $status |" >> "$GITHUB_STEP_SUMMARY"
+            echo "$status: $function_name $after"
           done
+          # Falha depois de escrever a tabela inteira, para a evidência mostrar todas as funções.
+          [[ "$failed" == 0 ]] || { echo "::error::Alguma função não está com o pacote do manifesto"; exit 1; }
