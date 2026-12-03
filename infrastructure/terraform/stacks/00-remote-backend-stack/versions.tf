@@ -13,7 +13,7 @@ terraform {
 }
 
 provider "aws" {
-  region              = "us-east-1"
-  profile             = "devops-curso"
-  allowed_account_ids = ["043309356024"]
+  region              = var.profile.region
+  profile             = var.profile.profile
+  allowed_account_ids = [var.profile.aws_account]
 }

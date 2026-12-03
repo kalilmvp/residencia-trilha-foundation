@@ -13,11 +13,11 @@ locals {
 }
 
 resource "aws_route53_record" "certificate_validation" {
-  for_each = toset(["devops.residencia.kmvpsolutions.com"])
+  for_each = toset([var.dns.domain_name])
   zone_id  = data.aws_route53_zone.public.zone_id
   name     = local.certificate_records[each.key].name
   type     = local.certificate_records[each.key].type
-  ttl      = 60
+  ttl      = var.dns.validation_ttl
   records  = [local.certificate_records[each.key].record]
 }
 

@@ -3,7 +3,7 @@
 # A zona DNS fica na mesma conta do laboratório, sem outro provider.
 resource "aws_route53_record" "frontend" {
   zone_id = data.aws_route53_zone.public.zone_id
-  name    = "devops.residencia.kmvpsolutions.com"
+  name    = var.dns.domain_name
   type    = "A"
 
   alias {
