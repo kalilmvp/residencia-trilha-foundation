@@ -19,3 +19,4 @@ obj/
 *.tfvars.json
 *.tfbackend
 .cursor/rules/aws-senior.mdc
+*.txt
