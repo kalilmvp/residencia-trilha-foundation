@@ -20,3 +20,4 @@ obj/
 *.tfbackend
 .cursor/rules/aws-senior.mdc
 *.txt
+*.toml
