@@ -9,6 +9,7 @@ obj/
 .env
 .env.local
 .env.production.local
+site/.env.production.local
 .DS_Store
 *.log
 .terraform/
