@@ -31,3 +31,9 @@ variable "images_bucket_name" {
   description = "Product images bucket. Must match the name authorized in the provisioning role policy"
   default     = "residencia-f06-images-043309356024-us-east-1"
 }
+
+variable "alert_email" {
+  type        = string
+  description = "Email address that receives the DLQ alerts. Set it in the local terraform.tfvars"
+  sensitive   = true
+}

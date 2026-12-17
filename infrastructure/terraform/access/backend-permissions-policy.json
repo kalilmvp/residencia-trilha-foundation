@@ -87,6 +87,24 @@
       "Resource": "*"
     },
     {
+      "Sid": "ManageLabAlarms",
+      "Effect": "Allow",
+      "Action": ["cloudwatch:PutMetricAlarm", "cloudwatch:DeleteAlarms", "cloudwatch:ListTagsForResource"],
+      "Resource": "arn:aws:cloudwatch:us-east-1:043309356024:alarm:residencia-f06-*"
+    },
+    {
+      "Sid": "DiscoverAlarms",
+      "Effect": "Allow",
+      "Action": "cloudwatch:DescribeAlarms",
+      "Resource": "arn:aws:cloudwatch:us-east-1:043309356024:alarm:*"
+    },
+    {
+      "Sid": "ManageLabAlertTopics",
+      "Effect": "Allow",
+      "Action": ["sns:CreateTopic", "sns:GetTopicAttributes", "sns:SetTopicAttributes", "sns:DeleteTopic", "sns:ListTagsForResource", "sns:Subscribe", "sns:GetSubscriptionAttributes", "sns:Unsubscribe"],
+      "Resource": "arn:aws:sns:us-east-1:043309356024:residencia-f06-*"
+    },
+    {
       "Sid": "CreateOnlyBoundedRuntimeRoles",
       "Effect": "Allow",
       "Action": "iam:CreateRole",
