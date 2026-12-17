@@ -2,8 +2,8 @@
   "Version": "2012-10-17",
   "Statement": [{
     "Effect": "Allow",
-    "Principal": { "AWS": "<YOUR_OPERATOR_ARN>" },
+    "Principal": { "AWS": "arn:aws:iam::043309356024:user/kalilmvp-devopscurso" },
     "Action": "sts:AssumeRole",
-    "Condition": { "StringEquals": { "aws:PrincipalAccount": "<YOUR_ACCOUNT>" } }
+    "Condition": { "StringEquals": { "aws:PrincipalAccount": "043309356024" } }
   }]
 }
